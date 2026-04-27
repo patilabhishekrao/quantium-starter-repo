@@ -3,22 +3,22 @@ from dash import dcc, html, Input, Output
 import pandas as pd
 import plotly.express as px
 
-df = pd.concat([
-    pd.read_csv("data/daily_sales_data_0.csv"),
-    pd.read_csv("data/daily_sales_data_1.csv"),
-    pd.read_csv("data/daily_sales_data_2.csv")
-])
-
-df["price"] = df["price"].str.replace("$", "").astype(float)
-df["sales"] = df["price"] * df["quantity"]
+# Load processed data
+df = pd.read_csv("data/output.csv")
 df["date"] = pd.to_datetime(df["date"])
-pink_df = df[df["product"] == "pink morsel"]
 
+# Initialize app
 app = dash.Dash(__name__)
 
+# Layout
 app.layout = html.Div([
-    html.H1("Pink Morsel Sales Dashboard", style={"textAlign": "center", "color": "#ff69b4"}),
+
+    html.H1("Pink Morsel Sales Dashboard",
+            style={"textAlign": "center", "color": "#ff69b4"}),
+
+    # Region filter
     html.Div([
+        html.Label("Select Region:", style={"fontWeight": "bold"}),
         dcc.RadioItems(
             id="region-filter",
             options=[
@@ -29,22 +29,57 @@ app.layout = html.Div([
                 {"label": "West", "value": "west"}
             ],
             value="all",
-            inline=True
+            inline=True,
+            style={"margin": "10px"}
         )
     ], style={"textAlign": "center"}),
-    dcc.Graph(id="sales-chart")
-])
 
+    # Line chart
+    dcc.Graph(id="sales-chart")
+
+], style={"fontFamily": "Arial", "maxWidth": "1200px", "margin": "auto"})
+
+
+# Callback
 @app.callback(
     Output("sales-chart", "figure"),
     Input("region-filter", "value")
 )
 def update_chart(selected_region):
+    # Filter by region
     if selected_region == "all":
-        filtered_df = pink_df.groupby("date")["sales"].sum().reset_index()
+        filtered_df = df.groupby("date")["sales"].sum().reset_index()
     else:
-        filtered_df = pink_df[pink_df["region"] == selected_region].groupby("date")["sales"].sum().reset_index()
-    return px.line(filtered_df, x="date", y="sales", title=f"Pink Morsel Sales - {selected_region.title()}")
+        filtered_df = df[df["region"] == selected_region]
+        filtered_df = filtered_df.groupby("date")["sales"].sum().reset_index()
+
+    # Create line chart
+    fig = px.line(
+        filtered_df,
+        x="date",
+        y="sales",
+        title=f"Pink Morsel Sales Over Time ({selected_region.title()})",
+        labels={"sales": "Total Sales ($)", "date": "Date"},
+        color_discrete_sequence=["#ff69b4"]
+    )
+
+    # Add price increase line
+    fig.add_vline(
+        x="2021-01-15",
+        line_dash="dash",
+        line_color="red",
+        annotation_text="Price Increase",
+        annotation_position="top left"
+    )
+
+    fig.update_layout(
+        plot_bgcolor="white",
+        paper_bgcolor="white",
+        hovermode="x unified"
+    )
+
+    return fig
+
 
 if __name__ == "__main__":
     app.run(debug=True)
